@@ -251,7 +251,11 @@ func (b *Browser) CaptureNetworkCall(ctx context.Context, pattern string, timeou
 					return
 				}
 				go func() {
-					resp, err := b.Call(ctx, "Network.getResponseBody", map[string]string{"requestId": p.RequestID})
+					// Bound the CDP call — the outer select has its own timeout,
+					// but this goroutine could leak if b.Call hangs indefinitely.
+					gctx, gcancel := context.WithTimeout(ctx, 10*time.Second)
+					defer gcancel()
+					resp, err := b.Call(gctx, "Network.getResponseBody", map[string]string{"requestId": p.RequestID})
 					if err != nil {
 						select {
 						case resCh <- result{err: err}:

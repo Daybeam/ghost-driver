@@ -565,10 +565,15 @@ func (b *Browser) Call(ctx context.Context, method string, params any) (json.Raw
 		b.mu.RUnlock()
 		if client == nil {
 			fmt.Printf("Ghost-Driver: Connection lost during %s, attempting reconnect...\n", method)
-			if rerr := b.reconnect(ctx, ""); rerr != nil {
+			// Bound the reconnect attempt to prevent indefinite blocking on
+			// connectMu. 15s matches ensureConnected's budget.
+			rctx, rcancel := context.WithTimeout(ctx, 15*time.Second)
+			if rerr := b.reconnect(rctx, ""); rerr != nil {
+				rcancel()
 				b.connectMu.Unlock()
 				return res, err
 			}
+			rcancel()
 			b.mu.RLock()
 			client = b.client
 			b.mu.RUnlock()
@@ -598,7 +603,11 @@ func (b *Browser) injectStealthLocked(ctx context.Context) error {
 	if b.browserType == "firefox" {
 		script = resources.StealthJSFirefox
 	}
-	_, err := b.client.Call(ctx, "Page.addScriptToEvaluateOnNewDocument", map[string]string{
+	// Bound the call — this runs during connect/reconnect where ctx may
+	// have no deadline. 10s matches the CDP write deadline.
+	sctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err := b.client.Call(sctx, "Page.addScriptToEvaluateOnNewDocument", map[string]string{
 		"source": script,
 	})
 	return err
@@ -917,6 +926,9 @@ func (b *Browser) WaitForStable(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-idle:
+	case <-time.After(10 * time.Second):
+		// Fallback: some pages (streaming, persistent connections) never fire
+		// frameStoppedLoading. Don't block the caller indefinitely.
 	}
 	return nil
 }
