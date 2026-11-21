@@ -231,12 +231,23 @@ func (c *Client) CallSession(ctx context.Context, sessionID, method string, para
 		return nil, fmt.Errorf("write: %w", err)
 	}
 
+	// Default timeout prevents indefinite hang on zombie/half-open connections
+	// where the browser never responds. 30s covers legitimate long operations
+	// (navigation, screenshots) while ensuring callers always get a result.
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
+
 	select {
 	case <-ctx.Done():
 		c.pendMu.Lock()
 		delete(c.pending, id)
 		c.pendMu.Unlock()
 		return nil, ctx.Err()
+	case <-timer.C:
+		c.pendMu.Lock()
+		delete(c.pending, id)
+		c.pendMu.Unlock()
+		return nil, fmt.Errorf("cdp: response timeout for %s after 30s", method)
 	case resp := <-ch:
 		chanPool.Put(ch) // channel is empty, safe to recycle
 		if resp.Error != nil {
@@ -336,6 +347,10 @@ func (c *Client) Close() {
 func (c *Client) readLoop() {
 	defer close(c.done)
 	for {
+		// Set a read deadline so half-open/zombie connections are detected
+		// instead of blocking forever. The keepAlive ping every 25s keeps
+		// healthy connections alive; 90s allows 3 missed pings before giving up.
+		c.conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 		_, data, err := c.conn.ReadMessage()
 		if err != nil {
 			c.failPending(err)

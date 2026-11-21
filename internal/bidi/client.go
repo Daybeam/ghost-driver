@@ -190,6 +190,7 @@ func (c *Client) sendRaw(ctx context.Context, method string, params any) (*bidiM
 		return nil, fmt.Errorf("marshal bidi message: %w", err)
 	}
 	c.writeMu.Lock()
+	c.conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
 	writeErr := c.conn.WriteMessage(websocket.TextMessage, data)
 	c.writeMu.Unlock()
 	if writeErr != nil {
@@ -198,6 +199,10 @@ func (c *Client) sendRaw(ctx context.Context, method string, params any) (*bidiM
 		c.pendMu.Unlock()
 		return nil, writeErr
 	}
+
+	// Default timeout prevents indefinite hang on zombie/half-open connections.
+	timer := time.NewTimer(30 * time.Second)
+	defer timer.Stop()
 
 	select {
 	case resp := <-ch:
@@ -210,12 +215,20 @@ func (c *Client) sendRaw(ctx context.Context, method string, params any) (*bidiM
 		delete(c.pending, id)
 		c.pendMu.Unlock()
 		return nil, ctx.Err()
+	case <-timer.C:
+		c.pendMu.Lock()
+		delete(c.pending, id)
+		c.pendMu.Unlock()
+		return nil, fmt.Errorf("bidi: response timeout for %s after 30s", method)
 	}
 }
 
 func (c *Client) readLoop() {
 	defer close(c.done)
 	for {
+		// Set a read deadline so half-open/zombie connections are detected
+		// instead of blocking forever. 90s allows 3 missed keepAlive pings.
+		c.conn.SetReadDeadline(time.Now().Add(90 * time.Second))
 		_, data, err := c.conn.ReadMessage()
 		if err != nil {
 			c.failPending(err)
