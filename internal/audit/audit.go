@@ -8,6 +8,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/Daybeam/ghost-driver/internal/paths"
 )
 
 // Entry represents a single structured audit log entry.
@@ -39,12 +41,12 @@ type Auditor struct {
 }
 
 // NewAuditor creates a new Auditor instance.
-// Audit entries are written to GHOST_AUDIT_LOG (if set) or ./memory/audit.jsonl by default.
+// Audit entries are written to GHOST_AUDIT_LOG (if set) or <state_dir>/audit.jsonl by default.
 func NewAuditor() *Auditor {
 	a := &Auditor{stats: make(map[string]*Stats)}
 	path := os.Getenv("GHOST_AUDIT_LOG")
 	if path == "" {
-		path = "./memory/audit.jsonl"
+		path = filepath.Join(paths.DataRootOrFail(), "audit.jsonl")
 	}
 	os.MkdirAll(filepath.Dir(path), 0755)
 	if f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0644); err == nil {

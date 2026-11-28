@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Daybeam/ghost-driver/internal/paths"
 )
 
 type BrowserOutputBudget struct {
@@ -17,7 +19,7 @@ type BrowserOutputBudget struct {
 func DefaultBrowserOutputBudget() *BrowserOutputBudget {
 	return &BrowserOutputBudget{
 		MaxBytes: 8192,
-		DumpDir:  filepath.Join("memory", "dumps"),
+		DumpDir:  filepath.Join(paths.DataRootOrFail(), "dumps"),
 	}
 }
 

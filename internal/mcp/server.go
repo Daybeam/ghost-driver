@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/Daybeam/ghost-driver/internal/browser"
 	"github.com/Daybeam/ghost-driver/internal/cdp"
 	"github.com/Daybeam/ghost-driver/internal/config"
+	"github.com/Daybeam/ghost-driver/internal/paths"
 	"github.com/Daybeam/ghost-driver/internal/predict"
 	"github.com/Daybeam/ghost-driver/internal/profile"
 	"github.com/Daybeam/ghost-driver/internal/vision"
@@ -190,7 +192,7 @@ func (s *State) auditWrapper(toolName string, handler func(context.Context, mcpg
 
 func NewState() *State {
 	conf := config.LoadConfig()
-	reg, regErr := profile.NewRegistry("./profiles")
+	reg, regErr := profile.NewRegistry(filepath.Join(paths.DataRootOrFail(), "profiles"))
 	if regErr != nil {
 		fmt.Printf("[ghost-driver] Warning: failed to load profile registry: %v\n", regErr)
 	}
@@ -207,8 +209,8 @@ func NewState() *State {
 		pacer:           predict.NewPacer(predict.DefaultPacerConfig()),
 	}
 
-	s.actionCache = browser.NewActionCache("./memory/action_cache.json")
-	s.scenarioStore = browser.NewScenarioStore("./memory/scenarios.json")
+	s.actionCache = browser.NewActionCache(filepath.Join(paths.DataRootOrFail(), "action_cache.json"))
+	s.scenarioStore = browser.NewScenarioStore(filepath.Join(paths.DataRootOrFail(), "scenarios.json"))
 
 	s.initAdvancedFeatures()
 
@@ -319,7 +321,7 @@ func (s *State) registerAuthHandlers(mux *http.ServeMux) {
 		// Persist for next restart
 		authData := map[string]string{"token": token, "user_id": userID}
 		data, _ := json.Marshal(authData)
-		_ = os.WriteFile("./memory/auth.json", data, 0600)
+		_ = os.WriteFile(filepath.Join(paths.ConfigRootOrFail(), "auth.json"), data, 0600)
 
 		fmt.Fprintf(os.Stderr, "\n✨ Device authorized successfully for user: %s\n", userID)
 		w.Write([]byte("OK: Authorized"))

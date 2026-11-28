@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 
 	"github.com/Daybeam/ghost-driver/internal/browser"
+	"github.com/Daybeam/ghost-driver/internal/paths"
 	"github.com/Daybeam/ghost-driver/internal/vision"
 )
 
@@ -46,9 +47,5 @@ func (s *State) initAdvancedFeatures() {
 
 // defaultTopologyDBPath returns a path relative to the binary location.
 func defaultTopologyDBPath() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return "./memory/topology.db"
-	}
-	return filepath.Join(filepath.Dir(exe), "memory", "topology.db")
+	return filepath.Join(paths.DataRootOrFail(), "topology.db")
 }
