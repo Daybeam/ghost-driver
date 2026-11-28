@@ -28,7 +28,7 @@ func ListTargets(devtoolsHTTP string) ([]Target, error) {
 			return nil, nil
 		},
 	}
-	client := &http.Client{Transport: tr}
+	client := &http.Client{Transport: tr, Timeout: 5 * time.Second}
 	req, err := http.NewRequest("GET", devtoolsHTTP+"/json/list", nil)
 	if err != nil {
 		return nil, fmt.Errorf("create request: %w", err)
@@ -100,7 +100,7 @@ func BrowserWebSocketURL(devtoolsHTTP string) (string, error) {
 			return nil, nil
 		},
 	}
-	client := &http.Client{Transport: tr}
+	client := &http.Client{Transport: tr, Timeout: 5 * time.Second}
 	req, err := http.NewRequest("GET", devtoolsHTTP+"/json/version", nil)
 	if err != nil {
 		return "", fmt.Errorf("create request: %w", err)
